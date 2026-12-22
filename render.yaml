@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tomato-ai-platform
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TOTAL_BUDGET_INR
+        value: "25"
+      - key: EVAL_HOOKS
+        value: "1"
+      - key: DEMO
+        value: "0"

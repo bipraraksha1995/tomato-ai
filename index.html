@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato / Operations</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f2;color:#202521;font:14px system-ui}header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{background:#172820;color:white;padding:20px 5%}header b{font-size:21px;letter-spacing:-1px}header i{display:inline-block;background:#ff6047;width:20px;height:18px;border-radius:50%;margin-right:7px;vertical-align:middle}header span{color:#aec0b7}main{margin:auto;width:90%;max-width:1360px;padding:24px 0}button,input,select,textarea{font:inherit;border:1px solid #dbdfd9;background:white;padding:10px 14px;border-radius:7px;max-width:100%}button{cursor:pointer;font-weight:600}button:hover,button.active{background:#e1eee4;color:#144e39}button.primary{background:#e44831;color:white;border:none}nav{border-bottom:1px solid #d8ddd8;padding-bottom:16px}nav button{border:none;background:none}h1{font-size:30px;letter-spacing:-1px}h2{font-size:17px;margin-top:0}article{padding:21px;border:1px solid #dedfd9;background:white;border-radius:12px;margin:16px 0;overflow:auto}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}.cards article{margin:0}.cards b{display:block;font-size:26px;font-weight:550;margin-top:10px}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #eceee9;font-variant-numeric:tabular-nums}th,small,label{color:#58655e;font-size:13px}label{display:grid;gap:6px}textarea{width:100%;font:14px monospace;min-height:115px}pre{white-space:pre-wrap;overflow-wrap:anywhere}#msg{color:#983d28}progress{accent-color:#248163}#mode{margin-right:auto}#login{max-width:460px;margin:12vh auto}.right{margin-left:auto}.pill{background:#fef0dc;color:#985422;border-radius:20px;padding:5px 12px}code{color:#416352}details{padding:10px}summary{cursor:pointer}
+</style>
+<header><b><i></i>Tomato</b><span id="mode">AI platform</span><button onclick="refresh()">Refresh</button><button onclick="location.reload()">Lock</button></header>
+<main><article id="login"><h1>Platform operations</h1><p>Enter your admin token to view team activity.</p><form class="row" onsubmit="event.preventDefault();token=$('secret').value;refresh()"><input type="password" id="secret" required placeholder="Admin token"><button class="primary">Open console</button></form></article>
+<nav hidden id="nav" style="display:none"></nav><pre id="msg" role="alert"></pre><section id="view"></section></main>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+let token='',data,page=0
+const tabs=['Overview','Teams & keys','Prompts','Evaluations','Traces']
+const money=x=>'₹'+x.toFixed(5),pct=x=>(x*100).toFixed(1)+'%',pretty=x=>esc(JSON.stringify(x,null,2))
+async function api(path,method='GET',body){
+ let r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ let x=await r.json()
+ if(!r.ok)throw Error(JSON.stringify(x.detail))
+ return x
+}
+window.onunhandledrejection=e=>$('msg').textContent=e.reason.message
+async function refresh(){
+ data=await api('overview')
+ $('secret').value='';$('login').hidden=true;$('nav').style.display='flex';$('mode').textContent='AI platform  /  '+data.mode.toUpperCase()
+ show(page)
+}
+async function change(path,body,method='POST'){
+ let x=await api(path,method,body);await refresh()
+ $('msg').textContent=x.api_key?'Copy this key now. It will only appear once.\n'+x.api_key:'Saved'
+}
+function table(head,rows){return '<table><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table>'+(rows.length?'':'<p>No records yet.</p>')}
+function panel(title,body){return '<article><h2>'+esc(title)+'</h2>'+body+'</article>'}
+function show(i){
+ page=i;$('msg').textContent=''
+ $('nav').innerHTML=tabs.map((s,j)=>`<button class="${j===i?'active':''}" onclick="show(${j})">${s}</button>`).join('')
+ const {stats:s,teams,experiment,prompts,jobs,traces}=data
+ let html='<h1>'+tabs[i]+'</h1>'
+ if(i===0){
+ html+='<p>Primary traffic · Latest 1,000 traces · Refresh to update</p><div class="cards">'+Object.entries({'Requests':s.requests,'p50 latency':s.p50+' ms','p95 latency':s.p95+' ms','Error rate':pct(s.errors),'Cache hits':pct(s.hit_rate),'Spend':money(s.spend)}).map(([k,v])=>`<article><small>${k}</small><b>${v}</b></article>`).join('')+'</div>'
+ html+=panel('Team usage · lifetime',table(['Team','Policy','Tokens','Spend','Budget','Used'],teams.map(t=>[t.id+' / '+t.config.name,t.config.policy,t.tokens,money(t.spend),'₹'+t.config.budget_inr,t.config.budget_inr?pct(t.spend/t.config.budget_inr):'Paused'])))
+ const active=teams.filter(t=>t.metrics?.requests)
+ const max=Math.max(1,...active.map(t=>t.metrics.p95))
+ if(active.length)html+=panel('Latency by team · milliseconds','<p><small>Dark green shows p50. The full bar shows p95.</small></p>'+active.map(t=>`<div style="display:grid;grid-template-columns:minmax(100px,1fr) 3fr minmax(125px,1fr);gap:12px;margin:16px 0;align-items:center"><span>${t.id} · ${esc(t.config.name)}</span><div style="background:#f1f4ef;border-radius:5px;overflow:hidden"><div style="background:#a4dac5;width:${100*t.metrics.p95/max}%"><div style="height:13px;background:#216952;width:${100*t.metrics.p50/(t.metrics.p95||1)}%"></div></div></div><small>${t.metrics.p50} / ${t.metrics.p95} ms</small></div>`).join('')+table(['Team','Requests','Errors','Cache hits','Spend'],active.map(t=>[t.id+' / '+t.config.name,t.metrics.requests,pct(t.metrics.errors),pct(t.metrics.hit_rate),money(t.metrics.spend)])))
+ const pairs=data.comparisons||[],ok=pairs.filter(x=>x.status===200)
+ html+=panel('Shadow comparisons',`<p>${pairs.length} samples · ${pairs.length-ok.length} errors · ${ok.length?pct(ok.filter(x=>x.match).length/ok.length):'—'} exact agreement</p><small>Sample plain chat requests in Teams & keys. Each comparison consumes the team budget.</small>`+table(['Team','Primary','Candidate','Primary ms','Candidate ms','Primary cost','Candidate cost','Result','Primary trace'],pairs.map(x=>[x.team,x.baseline,x.provider,x.baseline_ms,x.ms,money(x.baseline_cost),money(x.cost),x.status===200?(x.match?'Same':'Different'):'Error '+x.status,x.parent])))
+ html+=panel('Routing experiment',table(['Arm','Requests','p95 ms','Error rate','Spend'],Object.entries(experiment).map(([a,x])=>[a,x.requests,x.p95,pct(x.errors),money(x.spend)])))
+ }
+ if(i===1){
+ html+=panel('Create a team','<div class="row"><input id="name" placeholder="Team name"><button class="primary" onclick="change(\'teams\',{name:$(\'name\').value})">Create & issue key</button></div>')
+ teams.forEach(t=>{let n=t.id;html+=panel(n+' / '+t.config.name,`<p>Adjust limits, policy, blocked topics and cache settings.</p><div class="row" style="margin:14px 0"><label>Policy<select onchange="setting(${n},'policy',this.value)">${['cheapest','fastest','quality','best quality'].map(v=>'<option '+(v===t.config.policy?'selected':'')+'>'+v+'</option>').join('')}</select></label>${Object.entries({rpm:'RPM',budget_inr:'Budget ₹',token_budget:'Token cap',threshold:'Similarity',ttl:'TTL seconds',candidate_percent:'A/B %',shadow_percent:'Shadow %'}).map(([k,v])=>`<label>${v}<input type="number" min="0" step="any" style="width:115px" value="${Number(t.config[k]||0)}" onchange="setting(${n},'${k}',this.valueAsNumber)"></label>`).join('')}</div><textarea id="t${n}"  rows="13">${pretty(t.config)}</textarea><p class="row"><button class="primary" onclick="change('teams/${n}',JSON.parse($('t${n}').value),'PUT')">Save settings</button><button onclick="change('teams/${n}/keys')">Issue key</button></p>`+t.keys.map(k=>`<p><code>${k.slice(0,12)}…</code> <button onclick="if(confirm('Revoke this key?'))change('keys/${k}',undefined,'DELETE')">Revoke</button></p>`).join(''))})
+ }
+ if(i===2){
+ html+=panel('Add a version',`<input id="pn" value="intent"><p><textarea id="body" placeholder="Use {text} for the input"></textarea></p><button class="primary" onclick="change('prompts/'+encodeURIComponent($('pn').value),{body:$('body').value})">Save version</button>`)
+ prompts.forEach((p,j)=>html+=panel(p.name+' / v'+p.version,'<pre>'+esc(p.body)+'</pre>'+(p.live?'<span class="pill">Live</span>':`<button onclick="promote(${j})">Promote</button>`)))
+ }
+ if(i===3){
+ html+=panel('Compare versions across enabled models',`<p>Set team, versions and dataset. Runs use the selected team’s budget.</p><textarea rows="12" id="spec">${pretty({team:teams[0]?.id||1,prompt:'intent',versions:[1,2],dataset:[{text:'Give me my money back',expected:'refund'},{text:'Where is my order?',expected:'other'}]})}</textarea><button class="primary" onclick="change('runs',JSON.parse($('spec').value))">Queue run</button>`)
+ jobs.forEach(j=>html+=panel('Run '+j.id+' / '+j.spec.prompt,Array.isArray(j.result)?table(['Version','Model','Accuracy','Mean ms','Cost','Errors'],j.result.map(r=>[r.version,r.model,pct(r.accuracy),r.mean_ms,money(r.cost_inr),r.errors])):esc(j.result||'Queued')))
+ }
+ if(i===4)html+=panel('Recent requests',table(['Time','Team','Status','Route','Provider','Tokens','Cost','ms','Cache','Fallback','Trace ID'],traces.map(t=>[new Date(t.ts*1000).toLocaleTimeString(),t.team,t.status,t.route,t.provider,t.tokens,money(t.cost),t.ms,t.cache?'Hit':'Miss',t.fallback?'Yes':'—',t.id])))+traces.map(t=>`<details><summary>${esc(t.id)}</summary><pre>${pretty(t)}</pre></details>`).join('')
+ $('view').innerHTML=html
+}
+function setting(n,k,v){const el=$('t'+n),config=JSON.parse(el.value);config[k]=v;el.value=JSON.stringify(config,null,2)}
+function promote(i){let p=data.prompts[i];change('prompts/'+encodeURIComponent(p.name)+'/'+p.version+'/promote')}
+</script></html>

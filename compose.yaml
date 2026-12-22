@@ -1,0 +1,20 @@
+services:
+  tomato:
+    build: .
+    init: true
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set a strong admin token}
+      OPENAI_ONLY: ${OPENAI_ONLY:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEMO: ${DEMO:-0}
+      EVAL_HOOKS: ${EVAL_HOOKS:-0}
+    volumes:
+      - platform:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8002:8002"
+volumes:
+  platform: {}

@@ -1,0 +1,8 @@
+.venv/
+.env
+*.db*
+__pycache__/
+*.log
+*.secret
+work/
+weights/

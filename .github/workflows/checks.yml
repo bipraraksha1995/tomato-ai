@@ -1,0 +1,23 @@
+name: Tomato checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - run: python vectors.py
+      - run: python -m unittest test_limits test_breaker
+      - run: python test_stack.py
+      - run: node test_ui.js
+      - run: docker build -t tomato:test .
+      - name: Verify the hosted container
+        run: |
+          docker run -d --name tomato -p 127.0.0.1:10000:10000 -e PORT=10000 -e ADMIN_TOKEN=ci-only -e DEMO=1 -e EVAL_HOOKS=1 tomato:test
+          python smoke.py http://127.0.0.1:10000 fixture || (docker logs tomato && exit 1)
