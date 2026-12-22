@@ -13,7 +13,18 @@ from starlette.background import BackgroundTask
 
 import shadow
 import storage as store
-from core import clean, create, db, demo, digest, hooks, init, models, render
+from core import (
+    clean,
+    create,
+    db,
+    demo,
+    digest,
+    hooks,
+    init,
+    models,
+    postgres_url,
+    render,
+)
 from providers import Unavailable, account, connect, order
 
 init()
@@ -41,6 +52,7 @@ async def error(r, e):
 def health():
     return dict(
         mode="fixture" if demo else "live",
+        storage="postgres" if postgres_url else "sqlite",
         providers=list(models),
         encoder="potion-base-2M" if store.encoder else "hash",
         dropped=store.dropped,
@@ -119,11 +131,7 @@ async def chat(r: Request, b: dict):
         if not auth.startswith("Bearer "):
             raise HTTPException(401, "Bearer key required")
         key = digest(auth[7:])
-        with db() as c:
-            row = c.execute("select team from keys where hash=?", (key,)).fetchone()
-            if row:
-                tr["team"] = row[0]
-        team, t = store.authorize(key)
+        team, t = store.authorize(key, tr)
         tr.update(team=team, route=t.policy)
         if len(json.dumps(b)) > 512000:
             raise HTTPException(413, "Request too large")

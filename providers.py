@@ -35,7 +35,7 @@ def order(model, t, trace):
         else "gemini"
     )
     pair = [first, next(p for p in models if p != first)]
-    if t.candidate_percent:
+    if t.experiment_enabled or t.candidate_percent:
         trace["arm"] = (
             "candidate" if secrets.randbelow(100) < t.candidate_percent else "control"
         )

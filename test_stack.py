@@ -169,6 +169,38 @@ def test():
         del local.db
         print(run)
         print("Refund, dashboard, settlement and evals passed")
+        samples = state["datasets"]["Bilingual"]
+        assert (
+            len(samples) == 24 and sum(x["expected"] == "refund" for x in samples) == 12
+        )
+        assert c.post(url + "mcp", json={}).status_code == 401
+        report = (
+            c.post(
+                url + "mcp",
+                headers=admin,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": "team_spend", "arguments": {"day": today}},
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        assert json.loads(report["result"]["content"][0]["text"])["teams"]
+        samples = (
+            c.post(url + "demo", headers=admin, json={})
+            .raise_for_status()
+            .json()["results"]
+        )
+        assert len(samples) == 5 and all(s["status"] == 200 for s in samples), samples
+        assert sum(s.get("redacted") is True for s in samples) == 2
+        time.sleep(0.5)
+        overview = c.get(url + "overview", headers=admin).json()
+        assert all(x["requests"] for x in overview["experiment"].values())
+        assert len(overview["comparisons"]) >= 3
+        print("Demo, MCP and balanced dataset passed")
         asyncio.run(load(key))
         time.sleep(0.5)
         traces = c.get(url + "overview", headers=admin).json()["traces"][:50]
@@ -202,9 +234,13 @@ async def load(key):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=".") as d:
+        os.environ.pop("DATABASE_URL", None)
+        if os.getenv("TEST_DATABASE_URL"):
+            os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
         env = dict(
             os.environ,
             ADMIN_TOKEN="test-only",
+            AGENT_URL="http://127.0.0.1:18002",
             GATEWAY="http://127.0.0.1:18000",
             FIXTURE="http://127.0.0.1:18003",
             DEMO="1",

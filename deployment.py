@@ -1,9 +1,10 @@
 """Single ingress for hosted deployments. Keep admin APIs behind the admin token."""
 
 from fastapi.responses import FileResponse
+
+from agent import refund
 from control import api
 from gateway import app
-from agent import refund
 
 app.include_router(api)
 app.post("/refund")(refund)

@@ -11,7 +11,7 @@ app = FastAPI(title="Tomato · Refund desk")
 with db() as c:
     c.executescript("""
     create table if not exists orders(id text primary key,amount integer,eligible integer,refunded integer default 0);
-    insert or ignore into orders(id,amount,eligible) values('T101',349,1),('T102',180,0);
+    insert into orders(id,amount,eligible) values('T101',349,1),('T102',180,0) on conflict do nothing;
     """)
 tools = [
     dict(

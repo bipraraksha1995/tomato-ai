@@ -4,7 +4,7 @@ import datetime
 import json
 import sys
 
-from core import db
+from core import db, postgres_url
 
 
 def ranking(day):
@@ -16,6 +16,11 @@ def ranking(day):
             dict(x)
             for x in c.execute(
                 """
+        select team,config::jsonb->>'name' as name,sum((data::jsonb->>'cost')::double precision) as inr
+        from traces join teams on teams.id=traces.team where ts>=? and ts<?
+        group by team,config order by inr desc"""
+                if postgres_url
+                else """
         select team,json_extract(config,'$.name') name,sum(json_extract(data,'$.cost')) inr
         from traces join teams on teams.id=traces.team where ts>=? and ts<?
         group by team order by inr desc""",

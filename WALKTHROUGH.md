@@ -7,7 +7,7 @@ flowchart LR
   Client --> GW[Gateway 8000]
   Agent[Refund agent 8002] --> GW
   Agent --> Orders[(Mock orders)]
-  Console[Operations 8001] --> DB[(SQLite WAL)]
+  Console[Operations 8001] --> DB[(PostgreSQL or SQLite)]
   Worker[Eval worker] --> GW
   Worker --> DB
   GW --> DB
@@ -35,13 +35,13 @@ flowchart LR
 
 ## Architecture questions
 
-**Where does the hot path end?** A request performs key and policy checks, cache lookup, reservation, provider dispatch, delivery, and settlement. The final trace enters a bounded in-process queue. Persistence and optional comparisons happen separately. SQLite locks can still contend across workers.
+**Where does the hot path end?** A request performs key and policy checks, cache lookup, reservation, provider dispatch, delivery, and settlement. The final trace enters a bounded in-process queue. Persistence and optional comparisons happen separately. Database locks can still contend across workers.
 
 **What happens during an outage?** Up to two attempts per provider with jitter. Three consecutive failed attempts open its breaker for 20 seconds. One probe tests recovery. Responses already streamed cannot be replayed safely. The chaos header skips the provider without changing shared breaker state.
 
 **How do you avoid a bad cache hit?** Match tenant, provider, model, settings, prior messages and ordered normalized terms before comparing embeddings. Preserve numeric facts and negation. Reject incomplete generations and bypass sensitive and tool traffic. TTL limits staleness. Disable caching for private or time-sensitive answers.
 
-**What breaks at 10×?** Free provider quotas can be exhausted first. Locally, synchronous SQLite writes contend on a single writer. Watch 429s, admission latency and queue drops. Use shared rate limits, a transactional reservation ledger and durable trace ingestion before adding replicas. A crash can lose in-flight traces. Missing final stream usage requires reconciliation.
+**What breaks at 10×?** Free provider quotas can be exhausted first. Locally, synchronous admission writes serialize behind the reservation lock. Watch 429s, admission latency and queue drops. Use shared rate limits, a transactional reservation ledger and durable trace ingestion before adding replicas. A crash can lose in-flight traces. Missing final stream usage requires reconciliation.
 
 ## Live acceptance evidence
 
@@ -60,4 +60,4 @@ The updated gateway was also tested in staging through the existing local live g
 
 ## Deployment boundary
 
-Use only synthetic inputs during demos. Keep the control plane and agent private. Put TLS, authentication and request-size limits at ingress. Set EVAL_HOOKS=1 only on a restricted evaluator instance with capped provider credentials. The dual launcher enables unauthenticated test team creation on localhost. For a private service use run.py with EVAL_HOOKS=0. Use a persistent volume and back up SQLite. The mock order ledger has no per-customer authorization. Treat this as a single-host demonstration.
+Use only synthetic inputs during demos. Keep the control plane and agent private. Put TLS, authentication and request-size limits at ingress. Set EVAL_HOOKS=1 only on a restricted evaluator instance with capped provider credentials. The dual launcher enables unauthenticated test team creation on localhost. For a private service use run.py with EVAL_HOOKS=0. Verify storage=postgres and export the database within the free 30-day window. Back up SQLite separately for local installs. The mock order ledger has no per-customer authorization. Treat this as a single-host demonstration.

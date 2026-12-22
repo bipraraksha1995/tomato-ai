@@ -5,6 +5,7 @@ import time
 from queue import Full, Queue
 
 import numpy as np
+import psycopg
 from fastapi import HTTPException
 
 import vectors
@@ -29,17 +30,17 @@ def drain():
             batch.append(events.get_nowait())
         while True:
             try:
-                with db(True) as c:
+                with db() as c:
                     c.executemany(
                         "insert into traces values(?,?,?)",
                         [(x["ts"], x["team"], json.dumps(x)) for x in batch],
                     )
                 break
-            except sqlite3.Error:
+            except (sqlite3.Error, psycopg.Error):
                 time.sleep(0.25)
 
 
-def authorize(key):
+def authorize(key, tr):
     now = time.time()
     with db(True) as c:
         row = c.execute(
@@ -48,6 +49,7 @@ def authorize(key):
         ).fetchone()
         if not row:
             raise HTTPException(401, "Invalid API key")
+        tr["team"] = row["team"]
         t = Team.model_validate_json(row["config"])
         hits = [x for x in json.loads(row["hits"]) if x > now - 60]
         if len(hits) >= t.rpm:
@@ -155,7 +157,7 @@ def lookup(team, b, t, p):
     )
     with db() as c:
         for vec, ans in c.execute(
-            "select vector,answer from cache where team=? and scope=? and expires>? order by rowid desc limit 100",
+            "select vector,answer from cache where team=? and scope=? and expires>? order by expires desc limit 100",
             (team, scope, time.time()),
         ):
             if v @ np.frombuffer(vec, dtype="f") >= t.threshold - 1e-6:
@@ -170,4 +172,3 @@ def remember(slot, obj, ttl):
             "insert into cache values(?,?,?,?,?)",
             (*slot, json.dumps(obj, ensure_ascii=False), time.time() + ttl),
         )
-

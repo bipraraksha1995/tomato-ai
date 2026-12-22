@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from core import Team, admin, clean, create, db, demo, init, issue
+from examples import dataset, quick
+from showcase import demonstrate
+from spend_mcp import dispatch
+from core import models, Team, admin, clean, create, db, demo, init, issue
 
 init()
 app = FastAPI(title="Tomato · Control")
@@ -67,7 +70,10 @@ def promote(name: str, v: int):
         ).fetchone()
         if not render_row:
             raise HTTPException(404)
-        c.execute("update prompts set live=version=? where name=?", (v, name))
+        c.execute(
+            "update prompts set live=case when version=? then 1 else 0 end where name=?",
+            (v, name),
+        )
         return {"live": v}
 
 
@@ -89,13 +95,17 @@ class Run(BaseModel):
 @api.post("/runs")
 def schedule(run: Run):
     with db(True) as c:
+        if any(not isinstance(row.get("expected"), str) for row in run.dataset):
+            raise HTTPException(422, "Each sample requires an expected label")
+        if not 1 <= len(run.versions) <= 10:
+            raise HTTPException(422, "Choose 1 to 10 versions")
         if not c.execute("select 1 from teams where id=?", (run.team,)).fetchone():
             raise HTTPException(404)
         return {
             "job": c.execute(
-                "insert into jobs(spec) values(?)",
+                "insert into jobs(spec) values(?) returning id",
                 (json.dumps(clean(run.model_dump())),),
-            ).lastrowid
+            ).fetchone()[0]
         }
 
 
@@ -125,7 +135,7 @@ def overview():
                     k[0] for k in c.execute("select hash from keys where team=?", (i,))
                 ],
             )
-            for i, conf, t, s in c.execute("select * from teams")
+            for i, conf, t, s in c.execute("select * from teams order by id")
         ]
         rows = [
             json.loads(x[0])
@@ -143,6 +153,8 @@ def overview():
     for team in teams:
         team["metrics"] = stats([x for x in rows if x["team"] == team["id"]])
     return dict(
+        model_count=len(models),
+        datasets={"Quick": quick, "Bilingual": dataset},
         comparisons=comparisons[:100],
         mode="fixture" if demo else "live",
         teams=teams,
@@ -155,6 +167,28 @@ def overview():
             for a in ("control", "candidate")
         },
     )
+
+
+@api.post("/demo")
+async def demo_run():
+    return {"results": await demonstrate()}
+
+
+@api.post("/mcp")
+def mcp(message: dict):
+    from fastapi import Response
+
+    if "id" not in message:
+        return Response(status_code=202)
+    envelope = {"id": message["id"], "jsonrpc": "2.0"}
+    try:
+        return dict(
+            envelope, result=dispatch(message["method"], message.get("params", {}))
+        )
+    except LookupError:
+        return dict(envelope, error=dict(code=-32601, message="Unknown method"))
+    except (ValueError, TypeError, AttributeError):
+        return dict(envelope, error=dict(code=-32602, message="Invalid arguments"))
 
 
 app.include_router(api)

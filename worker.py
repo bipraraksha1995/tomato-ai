@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 import httpx
@@ -17,7 +18,11 @@ def run(spec):
             for v in spec["versions"]:
                 for provider, (model, _) in models.items():
                     correct = errors = elapsed = cost = 0
-                    for sample in spec["dataset"]:
+                    misses = []
+                    durations = []
+                    for index, sample in enumerate(spec["dataset"], 1):
+                        if index > 1 and not os.getenv("DEMO") == "1":
+                            time.sleep(float(os.getenv("EVAL_DELAY", "6.2")))
                         start = time.perf_counter()
                         try:
                             res = client.post(
@@ -40,23 +45,33 @@ def run(spec):
                                 a * u["prompt_tokens"] + b * u["completion_tokens"]
                             ) / 1e6
                             if actual != provider:
+                                misses.append(dict(sample=index, reason="fallback"))
                                 errors += 1
                             else:
-                                correct += (
+                                matched = (
                                     data["choices"][0]["message"]["content"]
                                     .strip()
                                     .casefold()
                                     == sample["expected"].casefold()
                                 )
+                                correct += matched
+                                if not matched:
+                                    misses.append(dict(sample=index, reason="label"))
                         except Exception:
                             errors += 1
-                        elapsed += (time.perf_counter() - start) * 1000
+                            misses.append(dict(sample=index, reason="request"))
+                        durations.append((time.perf_counter() - start) * 1000)
+                        elapsed += durations[-1]
                     n = len(spec["dataset"])
                     results.append(
                         dict(
                             version=v,
                             model=model,
                             accuracy=correct / n,
+                            count=n,
+                            correct=correct,
+                            misses=misses,
+                            p95_ms=round(sorted(durations)[(95 * n - 1) // 100], 2),
                             mean_ms=round(elapsed / n, 2),
                             cost_inr=cost,
                             errors=errors,

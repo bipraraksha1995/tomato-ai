@@ -46,6 +46,9 @@ def digest(x):
 
 
 local = threading.local()
+postgres_url = env("DATABASE_URL")
+if postgres_url:
+    from postgres import Postgres
 
 
 def child_python(environment):
@@ -57,14 +60,20 @@ def child_python(environment):
 
 @contextmanager
 def db(write=False):
-    if not hasattr(local, "db"):
+    if postgres_url:
+        if not hasattr(local, "db") or local.db.conn.closed:
+            local.db = Postgres(postgres_url)
+    elif not hasattr(local, "db"):
         local.db = sqlite3.connect(env("DB", "tomato.db"), timeout=5)
         local.db.row_factory = sqlite3.Row
         local.db.execute("pragma synchronous=normal")
     c = local.db
     try:
         if write:
-            c.execute("begin immediate")
+            if postgres_url:
+                c.begin_write()
+            else:
+                c.execute("begin immediate")
         yield c
         c.commit()
     except BaseException:
@@ -85,8 +94,8 @@ def init():
         create index if not exists recent on traces(ts);
         create table if not exists prompts(name text, version int, body text, live int, primary key(name,version));
         create table if not exists jobs(id integer primary key, spec text, result text);
-        insert or ignore into prompts values('intent',1,'Label the request refund or other. Request: {text}',1);
-        insert or ignore into prompts values('intent',2,'Return only refund for a money-back request, otherwise other. Input: {text}',0);
+        insert into prompts values('intent',1,'Label the request refund or other. Request: {text}',1) on conflict do nothing;
+        insert into prompts values('intent',2,'Return only refund for a money-back request, otherwise other. Input: {text}',0) on conflict do nothing;
         """)
     local.db.close()
     del local.db
@@ -102,6 +111,7 @@ class Team(BaseModel):
     policy: Literal["cheapest", "fastest", "quality", "best quality"] = "cheapest"
     threshold: float = Field(default=0.97, ge=0, le=1)
     ttl: int = Field(default=600, ge=0)
+    experiment_enabled: bool = False
     shadow_percent: int = Field(default=0, ge=0, le=100)
     candidate_percent: int = Field(default=0, ge=0, le=100)
 
@@ -117,8 +127,9 @@ def create(t: Team = Team()):
         return issue(
             c,
             c.execute(
-                "insert into teams(config) values(?)", (t.model_dump_json(),)
-            ).lastrowid,
+                "insert into teams(config) values(?) returning id",
+                (t.model_dump_json(),),
+            ).fetchone()[0],
         )
 
 

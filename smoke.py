@@ -2,6 +2,7 @@
 
 import sys
 import time
+
 import httpx
 
 url = sys.argv[1].rstrip("/")

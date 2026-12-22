@@ -11,7 +11,7 @@
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 let token='',data,page=0
 const tabs=['Overview','Teams & keys','Prompts','Evaluations','Traces']
-const money=x=>'₹'+x.toFixed(5),pct=x=>(x*100).toFixed(1)+'%',pretty=x=>esc(JSON.stringify(x,null,2))
+const money=x=>'â‚¹'+x.toFixed(5),pct=x=>(x*100).toFixed(1)+'%',pretty=x=>esc(JSON.stringify(x,null,2))
 async function api(path,method='GET',body){
  let r=await fetch('/api/'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)})
  let x=await r.json()
@@ -36,29 +36,57 @@ function show(i){
  const {stats:s,teams,experiment,prompts,jobs,traces}=data
  let html='<h1>'+tabs[i]+'</h1>'
  if(i===0){
- html+='<p>Primary traffic · Latest 1,000 traces · Refresh to update</p><div class="cards">'+Object.entries({'Requests':s.requests,'p50 latency':s.p50+' ms','p95 latency':s.p95+' ms','Error rate':pct(s.errors),'Cache hits':pct(s.hit_rate),'Spend':money(s.spend)}).map(([k,v])=>`<article><small>${k}</small><b>${v}</b></article>`).join('')+'</div>'
- html+=panel('Team usage · lifetime',table(['Team','Policy','Tokens','Spend','Budget','Used'],teams.map(t=>[t.id+' / '+t.config.name,t.config.policy,t.tokens,money(t.spend),'₹'+t.config.budget_inr,t.config.budget_inr?pct(t.spend/t.config.budget_inr):'Paused'])))
+ html+='<p>Primary traffic Â· Latest 1,000 traces Â· Refresh to update</p><div class="cards">'+Object.entries({'Requests':s.requests,'p50 latency':s.p50+' ms','p95 latency':s.p95+' ms','Error rate':pct(s.errors),'Cache hits':pct(s.hit_rate),'Spend':money(s.spend)}).map(([k,v])=>`<article><small>${k}</small><b>${v}</b></article>`).join('')+'</div>'
+ html+=panel('Demonstration',`<p>Compare routing arms, check Hindi redaction and follow a mock refund through its tool calls. This creates demo teams and uses provider quota.</p><button class="primary" onclick="runDemo(this)">Run demo</button>`)
+ html+=panel('Daily spend · MCP',`<div class="row"><label>UTC date · leave blank for yesterday<input type="date" id="day"></label><button onclick="spend()">Rank teams</button></div><div id="spend"></div>`)
+ html+=panel('Team usage Â· lifetime',table(['Team','Policy','Tokens','Spend','Budget','Used'],teams.map(t=>[t.id+' / '+t.config.name,t.config.policy,t.tokens,money(t.spend),'â‚¹'+t.config.budget_inr,t.config.budget_inr?pct(t.spend/t.config.budget_inr):'Paused'])))
  const active=teams.filter(t=>t.metrics?.requests)
  const max=Math.max(1,...active.map(t=>t.metrics.p95))
- if(active.length)html+=panel('Latency by team · milliseconds','<p><small>Dark green shows p50. The full bar shows p95.</small></p>'+active.map(t=>`<div style="display:grid;grid-template-columns:minmax(100px,1fr) 3fr minmax(125px,1fr);gap:12px;margin:16px 0;align-items:center"><span>${t.id} · ${esc(t.config.name)}</span><div style="background:#f1f4ef;border-radius:5px;overflow:hidden"><div style="background:#a4dac5;width:${100*t.metrics.p95/max}%"><div style="height:13px;background:#216952;width:${100*t.metrics.p50/(t.metrics.p95||1)}%"></div></div></div><small>${t.metrics.p50} / ${t.metrics.p95} ms</small></div>`).join('')+table(['Team','Requests','Errors','Cache hits','Spend'],active.map(t=>[t.id+' / '+t.config.name,t.metrics.requests,pct(t.metrics.errors),pct(t.metrics.hit_rate),money(t.metrics.spend)])))
+ if(active.length)html+=panel('Latency by team Â· milliseconds','<p><small>Dark green shows p50. The full bar shows p95.</small></p>'+active.map(t=>`<div style="display:grid;grid-template-columns:minmax(100px,1fr) 3fr minmax(125px,1fr);gap:12px;margin:16px 0;align-items:center"><span>${t.id} Â· ${esc(t.config.name)}</span><div style="background:#f1f4ef;border-radius:5px;overflow:hidden"><div style="background:#a4dac5;width:${100*t.metrics.p95/max}%"><div style="height:13px;background:#216952;width:${100*t.metrics.p50/(t.metrics.p95||1)}%"></div></div></div><small>${t.metrics.p50} / ${t.metrics.p95} ms</small></div>`).join('')+table(['Team','Requests','Errors','Cache hits','Spend'],active.map(t=>[t.id+' / '+t.config.name,t.metrics.requests,pct(t.metrics.errors),pct(t.metrics.hit_rate),money(t.metrics.spend)])))
  const pairs=data.comparisons||[],ok=pairs.filter(x=>x.status===200)
- html+=panel('Shadow comparisons',`<p>${pairs.length} samples · ${pairs.length-ok.length} errors · ${ok.length?pct(ok.filter(x=>x.match).length/ok.length):'—'} exact agreement</p><small>Sample plain chat requests in Teams & keys. Each comparison consumes the team budget.</small>`+table(['Team','Primary','Candidate','Primary ms','Candidate ms','Primary cost','Candidate cost','Result','Primary trace'],pairs.map(x=>[x.team,x.baseline,x.provider,x.baseline_ms,x.ms,money(x.baseline_cost),money(x.cost),x.status===200?(x.match?'Same':'Different'):'Error '+x.status,x.parent])))
+ html+=panel('Shadow comparisons',`<p>${pairs.length} samples Â· ${pairs.length-ok.length} errors Â· ${ok.length?pct(ok.filter(x=>x.match).length/ok.length):'â€”'} exact agreement</p><small>Sample plain chat requests in Teams & keys. Each comparison consumes the team budget.</small>`+table(['Team','Primary','Candidate','Primary ms','Candidate ms','Primary cost','Candidate cost','Result','Primary trace'],pairs.map(x=>[x.team,x.baseline,x.provider,x.baseline_ms,x.ms,money(x.baseline_cost),money(x.cost),x.status===200?(x.match?'Same':'Different'):'Error '+x.status,x.parent])))
  html+=panel('Routing experiment',table(['Arm','Requests','p95 ms','Error rate','Spend'],Object.entries(experiment).map(([a,x])=>[a,x.requests,x.p95,pct(x.errors),money(x.spend)])))
  }
  if(i===1){
  html+=panel('Create a team','<div class="row"><input id="name" placeholder="Team name"><button class="primary" onclick="change(\'teams\',{name:$(\'name\').value})">Create & issue key</button></div>')
- teams.forEach(t=>{let n=t.id;html+=panel(n+' / '+t.config.name,`<p>Adjust limits, policy, blocked topics and cache settings.</p><div class="row" style="margin:14px 0"><label>Policy<select onchange="setting(${n},'policy',this.value)">${['cheapest','fastest','quality','best quality'].map(v=>'<option '+(v===t.config.policy?'selected':'')+'>'+v+'</option>').join('')}</select></label>${Object.entries({rpm:'RPM',budget_inr:'Budget ₹',token_budget:'Token cap',threshold:'Similarity',ttl:'TTL seconds',candidate_percent:'A/B %',shadow_percent:'Shadow %'}).map(([k,v])=>`<label>${v}<input type="number" min="0" step="any" style="width:115px" value="${Number(t.config[k]||0)}" onchange="setting(${n},'${k}',this.valueAsNumber)"></label>`).join('')}</div><textarea id="t${n}"  rows="13">${pretty(t.config)}</textarea><p class="row"><button class="primary" onclick="change('teams/${n}',JSON.parse($('t${n}').value),'PUT')">Save settings</button><button onclick="change('teams/${n}/keys')">Issue key</button></p>`+t.keys.map(k=>`<p><code>${k.slice(0,12)}…</code> <button onclick="if(confirm('Revoke this key?'))change('keys/${k}',undefined,'DELETE')">Revoke</button></p>`).join(''))})
+ teams.forEach(t=>{let n=t.id;html+=panel(n+' / '+t.config.name,`<p>Adjust limits, policy, blocked topics and cache settings.</p><div class="row" style="margin:14px 0"><label>Policy<select onchange="setting(${n},'policy',this.value)">${['cheapest','fastest','quality','best quality'].map(v=>'<option '+(v===t.config.policy?'selected':'')+'>'+v+'</option>').join('')}</select></label>${Object.entries({rpm:'RPM',budget_inr:'Budget â‚¹',token_budget:'Token cap',threshold:'Similarity',ttl:'TTL seconds',candidate_percent:'A/B %',shadow_percent:'Shadow %'}).map(([k,v])=>`<label>${v}<input type="number" min="0" step="any" style="width:115px" value="${Number(t.config[k]||0)}" onchange="setting(${n},'${k}',this.valueAsNumber)"></label>`).join('')}</div><textarea id="t${n}"  rows="13">${pretty(t.config)}</textarea><p class="row"><button class="primary" onclick="change('teams/${n}',JSON.parse($('t${n}').value),'PUT')">Save settings</button><button onclick="change('teams/${n}/keys')">Issue key</button></p>`+t.keys.map(k=>`<p><code>${k.slice(0,12)}â€¦</code> <button onclick="if(confirm('Revoke this key?'))change('keys/${k}',undefined,'DELETE')">Revoke</button></p>`).join(''))})
  }
  if(i===2){
  html+=panel('Add a version',`<input id="pn" value="intent"><p><textarea id="body" placeholder="Use {text} for the input"></textarea></p><button class="primary" onclick="change('prompts/'+encodeURIComponent($('pn').value),{body:$('body').value})">Save version</button>`)
  prompts.forEach((p,j)=>html+=panel(p.name+' / v'+p.version,'<pre>'+esc(p.body)+'</pre>'+(p.live?'<span class="pill">Live</span>':`<button onclick="promote(${j})">Promote</button>`)))
  }
  if(i===3){
- html+=panel('Compare versions across enabled models',`<p>Set team, versions and dataset. Runs use the selected team’s budget.</p><textarea rows="12" id="spec">${pretty({team:teams[0]?.id||1,prompt:'intent',versions:[1,2],dataset:[{text:'Give me my money back',expected:'refund'},{text:'Where is my order?',expected:'other'}]})}</textarea><button class="primary" onclick="change('runs',JSON.parse($('spec').value))">Queue run</button>`)
- jobs.forEach(j=>html+=panel('Run '+j.id+' / '+j.spec.prompt,Array.isArray(j.result)?table(['Version','Model','Accuracy','Mean ms','Cost','Errors'],j.result.map(r=>[r.version,r.model,pct(r.accuracy),r.mean_ms,money(r.cost_inr),r.errors])):esc(j.result||'Queued')))
+ html+=panel('Compare versions across enabled models',`<p>Choose a balanced dataset or edit the JSON. The 24-case set includes English, Hindi and Hinglish. Errors count against accuracy.</p><div class="row"><select aria-label="Team" onchange="const v=JSON.parse($('spec').value);v.team=Number(this.value);$('spec').value=JSON.stringify(v,null,2)">${teams.map(t=>'<option value="'+t.id+'">'+t.id+' · '+esc(t.config.name)+'</option>').join('')}</select><button onclick="preset('Quick')">Quick · 6</button><button onclick="preset('Bilingual')">Full · 24</button></div><p><textarea rows="12" id="spec">${pretty({team:teams[0]?.id||1,prompt:'intent',versions:[1,2],dataset:data.datasets?.Quick||[]})}</textarea></p><button class="primary" onclick="queueRun()">Queue run</button>`)
+ jobs.forEach(j=>html+=panel('Run '+j.id+' / '+j.spec.prompt+' · Team '+j.spec.team,(Array.isArray(j.result)?table(['Version','Model','Correct','Accuracy','Mean ms','p95 ms','Cost','Errors'],j.result.map(r=>[r.version,r.model,r.count?r.correct+'/'+r.count:'—',pct(r.accuracy),r.mean_ms,r.p95_ms,money(r.cost_inr),r.errors])):esc(j.result||'Queued'))+'<details><summary>Dataset and per-model misses</summary><pre>'+pretty(j)+'</pre></details>'))
  }
- if(i===4)html+=panel('Recent requests',table(['Time','Team','Status','Route','Provider','Tokens','Cost','ms','Cache','Fallback','Trace ID'],traces.map(t=>[new Date(t.ts*1000).toLocaleTimeString(),t.team,t.status,t.route,t.provider,t.tokens,money(t.cost),t.ms,t.cache?'Hit':'Miss',t.fallback?'Yes':'—',t.id])))+traces.map(t=>`<details><summary>${esc(t.id)}</summary><pre>${pretty(t)}</pre></details>`).join('')
+ if(i===4)html+=panel('Recent requests',table(['Time','Team','Status','Route','Provider','Tokens','Cost','ms','Cache','Fallback','Trace ID'],traces.map(t=>[new Date(t.ts*1000).toLocaleTimeString(),t.team,t.status,t.route,t.provider,t.tokens,money(t.cost),t.ms,t.cache?'Hit':'Miss',t.fallback?'Yes':'â€”',t.id])))+traces.map(t=>`<details><summary>${esc(t.id)}</summary><pre>${pretty(t)}</pre></details>`).join('')
  $('view').innerHTML=html
+}
+async function runDemo(btn){
+ if(!confirm('Run four chats, two background comparisons and a mock T101 refund? These use provider quota.'))return
+ btn.disabled=true;btn.textContent='Running…'
+ try{
+  const res=await api('demo','POST',{})
+  await refresh()
+  $('msg').textContent='Demo results · Refresh to include late shadow traces\n'+JSON.stringify(res.results,null,2)
+ }finally{btn.disabled=false;btn.textContent='Run live demo'}
+}
+async function spend(){
+ const day=$('day').value
+ const res=await api('mcp','POST',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'team_spend',arguments:day?{day}:{}}})
+ if(res.error)throw Error(res.error.message)
+ const report=JSON.parse(res.result.content[0].text)
+ $('spend').innerHTML='<p>'+esc(report.day)+' UTC · Includes background comparisons</p>'+table(['Team','Estimated spend'],report.teams.map(t=>[t.team+' / '+t.name,money(t.inr)]))
+}
+function preset(name){
+ const spec=JSON.parse($('spec').value)
+ spec.dataset=data.datasets[name]
+ $('spec').value=JSON.stringify(spec,null,2)
+}
+function queueRun(){
+ const spec=JSON.parse($('spec').value)
+ const total=spec.versions.length*spec.dataset.length*data.model_count
+ if(confirm('Queue '+total+' model calls for team '+spec.team+'?'))change('runs',spec)
 }
 function setting(n,k,v){const el=$('t'+n),config=JSON.parse(el.value);config[k]=v;el.value=JSON.stringify(config,null,2)}
 function promote(i){let p=data.prompts[i];change('prompts/'+encodeURIComponent(p.name)+'/'+p.version+'/promote')}
